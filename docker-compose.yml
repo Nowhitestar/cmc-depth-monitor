@@ -1,0 +1,7 @@
+services:
+  cmc-depth-monitor:
+    build: .
+    container_name: cmc-depth-monitor
+    restart: unless-stopped
+    env_file:
+      - .env
