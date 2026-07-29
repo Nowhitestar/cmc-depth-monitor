@@ -199,6 +199,29 @@ def telegram_get_me(token: str) -> dict[str, Any]:
     return http_json(TELEGRAM_ENDPOINT.format(token=token, method="getMe"))
 
 
+def parse_chat_ids(value: str | None) -> list[str]:
+    return list(dict.fromkeys(chat_id.strip() for chat_id in (value or "").split(",") if chat_id.strip()))
+
+
+def telegram_send_many(
+    token: str,
+    chat_ids: Iterable[str],
+    text: str,
+    *,
+    message_thread_id: str | None = None,
+) -> list[dict[str, Any]]:
+    results: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for chat_id in chat_ids:
+        try:
+            results.append(telegram_send(token, chat_id, text, message_thread_id=message_thread_id))
+        except Exception as exc:
+            errors.append(f"{chat_id}: {exc}")
+    if errors:
+        raise RuntimeError(f"Telegram delivery failed: {'; '.join(errors)}")
+    return results
+
+
 def run_once(args: argparse.Namespace) -> tuple[bool, str | None]:
     wanted_pairs = [p.strip().upper().replace("_", "/") for p in args.pairs.split(",") if p.strip()]
 
@@ -220,15 +243,21 @@ def run_once(args: argparse.Namespace) -> tuple[bool, str | None]:
         time.sleep(args.confirm_alert_seconds)
         message = snapshot()
 
-    if message and args.chat_id and args.bot_token and not args.dry_run:
-        telegram_send(args.bot_token, args.chat_id, message, message_thread_id=args.message_thread_id)
+    if message and args.chat_ids and args.bot_token and not args.dry_run:
+        telegram_send_many(args.bot_token, args.chat_ids, message, message_thread_id=args.message_thread_id)
     return message is not None, message
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="CMC Binance 2% depth monitor with Telegram alerts")
     parser.add_argument("--bot-token", default=env("TELEGRAM_BOT_TOKEN"), help="Telegram bot token; env TELEGRAM_BOT_TOKEN")
-    parser.add_argument("--chat-id", default=env("TELEGRAM_CHAT_ID"), help="Telegram target chat ID; env TELEGRAM_CHAT_ID")
+    parser.add_argument(
+        "--chat-ids",
+        "--chat-id",
+        dest="chat_ids",
+        default=env("TELEGRAM_CHAT_IDS", env("TELEGRAM_CHAT_ID")),
+        help="Comma-separated Telegram target chat IDs; env TELEGRAM_CHAT_IDS (or legacy TELEGRAM_CHAT_ID)",
+    )
     parser.add_argument("--message-thread-id", default=env("TELEGRAM_MESSAGE_THREAD_ID"), help="Optional Telegram forum topic thread ID")
     parser.add_argument("--pairs", default=env("PAIRS", DEFAULT_PAIRS), help="Comma-separated market pairs, e.g. C/USDT,C/USDC")
     parser.add_argument("--threshold-usd", type=float, default=float(env("THRESHOLD_USD", str(DEFAULT_THRESHOLD_USD))))
@@ -241,7 +270,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--alert-only", action=argparse.BooleanOptionalAction, default=env("ALERT_ONLY", "true").lower() not in {"0", "false", "no"})
     parser.add_argument("--dry-run", action="store_true", help="Print message instead of sending Telegram")
     parser.add_argument("--get-me", action="store_true", help="Validate bot token and print bot info")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    args.chat_ids = parse_chat_ids(args.chat_ids)
+    return args
 
 
 def main(argv: list[str]) -> int:
@@ -254,8 +285,8 @@ def main(argv: list[str]) -> int:
 
     if not args.dry_run and not args.bot_token:
         raise SystemExit("Missing TELEGRAM_BOT_TOKEN; set env or pass --bot-token")
-    if not args.dry_run and not args.chat_id:
-        raise SystemExit("Missing TELEGRAM_CHAT_ID; set env or pass --chat-id")
+    if not args.dry_run and not args.chat_ids:
+        raise SystemExit("Missing TELEGRAM_CHAT_IDS; set env or pass --chat-ids")
 
     while True:
         try:
@@ -267,9 +298,9 @@ def main(argv: list[str]) -> int:
         except Exception as exc:
             err = f"⚠️ CMC Binance 深度监控异常：{exc}"
             print(err, file=sys.stderr, flush=True)
-            if args.bot_token and args.chat_id and not args.dry_run:
+            if args.bot_token and args.chat_ids and not args.dry_run:
                 try:
-                    telegram_send(args.bot_token, args.chat_id, err, message_thread_id=args.message_thread_id)
+                    telegram_send_many(args.bot_token, args.chat_ids, err, message_thread_id=args.message_thread_id)
                 except Exception as send_exc:
                     print(f"Failed to send Telegram error alert: {send_exc}", file=sys.stderr, flush=True)
             if args.once:

@@ -21,9 +21,11 @@ python3 monitor.py --once --dry-run --no-alert-only
 
 ```bash
 export TELEGRAM_BOT_TOKEN='YOUR_BOT_TOKEN'
-export TELEGRAM_CHAT_ID='TARGET_CHAT_ID'
+export TELEGRAM_CHAT_IDS='FIRST_CHAT_ID,SECOND_CHAT_ID'
 python3 monitor.py --once
 ```
+
+`TELEGRAM_CHAT_IDS` 支持用逗号分隔多个群；旧的单群变量 `TELEGRAM_CHAT_ID` 仍兼容。
 
 ## 告警策略
 
@@ -43,11 +45,10 @@ cp deploy.env.example .env
 nano .env
 ```
 
-`.env` 至少填写：
+`deploy.env.example` 已配置两个目标群；复制后只需替换 `TELEGRAM_BOT_TOKEN`：
 
 ```env
 TELEGRAM_BOT_TOKEN=YOUR_BOT_TOKEN
-TELEGRAM_CHAT_ID=TARGET_CHAT_ID
 CRYPTO_SLUG=chainbase
 EXCHANGE_SLUG=binance
 PAIRS=C/USDT,C/USDC
@@ -123,7 +124,7 @@ sudo docker compose logs -f
 docker build -t cmc-depth-monitor .
 docker run -d --name cmc-depth-monitor --restart unless-stopped \
   -e TELEGRAM_BOT_TOKEN='YOUR_BOT_TOKEN' \
-  -e TELEGRAM_CHAT_ID='TARGET_CHAT_ID' \
+  -e TELEGRAM_CHAT_IDS='FIRST_CHAT_ID,SECOND_CHAT_ID' \
   -e PAIRS='C/USDT,C/USDC' \
   -e CRYPTO_SLUG='chainbase' \
   -e EXCHANGE_SLUG='binance' \
@@ -146,7 +147,7 @@ docker run -d --name cmc-depth-monitor --restart unless-stopped \
 
 ```env
 TELEGRAM_BOT_TOKEN=YOUR_BOT_TOKEN
-TELEGRAM_CHAT_ID=TARGET_CHAT_ID
+TELEGRAM_CHAT_IDS=FIRST_CHAT_ID,SECOND_CHAT_ID
 # 可选：forum/topic 的 message_thread_id
 # TELEGRAM_MESSAGE_THREAD_ID=123
 PAIRS=C/USDT,C/USDC
